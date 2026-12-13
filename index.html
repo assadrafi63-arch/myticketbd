@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SwiftTicket BD - Home</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="logo">Swift<span>Ticket</span> BD</a>
+    <div class="nav-links">
+      <a href="index.html" class="active">Home</a>
+      <a href="schedules.html">Schedules & Seats</a>
+      <a href="my-tickets.html">My Tickets</a>
+      <span id="nav-auth-area"></span>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="hero">
+      <h1>Book Bus, Train & Air Tickets Instantly</h1>
+      <p>Verified Mobile OTP Login • Real-time Seat Selection • bKash, Nagad, Card & Bank Payment</p>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom: 16px;">Search Your Journey</h2>
+      <form id="searchForm" class="grid-form">
+        <div class="form-group">
+          <label>Transport Type</label>
+          <select id="sType">
+            <option value="All">All (Bus, Train, Air)</option>
+            <option value="Bus">Bus</option>
+            <option value="Train">Train</option>
+            <option value="Air">Air (Flight)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>From City</label>
+          <select id="sFrom">
+            <option value="All">All Cities</option>
+            <option value="Dhaka">Dhaka</option>
+            <option value="Chattogram">Chattogram</option>
+            <option value="Cox's Bazar">Cox's Bazar</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>To City</label>
+          <select id="sTo">
+            <option value="All">All Cities</option>
+            <option value="Chattogram">Chattogram</option>
+            <option value="Dhaka">Dhaka</option>
+            <option value="Cox's Bazar">Cox's Bazar</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Journey Date</label>
+          <input type="date" id="sDate" required />
+        </div>
+        <div class="form-group">
+          <button type="submit" class="btn" style="width:100%;">Find Tickets</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom: 12px;">Why Choose SwiftTicket BD?</h3>
+      <div class="grid-form">
+        <div>
+          <h4>1. Real BD Number & OTP</h4>
+          <p style="font-size:14px; color:#475569; margin-top:4px;">Automatic operator detection (GP, Robi, BL, Airtel, Teletalk) & OTP verification.</p>
+        </div>
+        <div>
+          <h4>2. Multi-Gateway Payment</h4>
+          <p style="font-size:14px; color:#475569; margin-top:4px;">Pay easily via bKash, Nagad, Visa/MasterCard, or Online Bank Transfer.</p>
+        </div>
+        <div>
+          <h4>3. Cloud Database Sync</h4>
+          <p style="font-size:14px; color:#475569; margin-top:4px;">All passenger profiles & confirmed tickets stored securely in Firebase Firestore.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>© 2026 SwiftTicket BD | 6th Semester CST Web Project</footer>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="app.js"></script>
+  <script>
+    document.getElementById("sDate").valueAsDate = new Date();
+    document.getElementById("searchForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const params = new URLSearchParams({
+        type: document.getElementById("sType").value,
+        from: document.getElementById("sFrom").value,
+        to: document.getElementById("sTo").value,
+        date: document.getElementById("sDate").value
+      });
+      window.location.href = "schedules.html?" + params.toString();
+    });
+  </script>
+</body>
+</html>
+<div style="margin-top:6px; font-size:13px;">
+  Helpline:
+  <a href="https://wa.me/8801848441784" target="_blank" rel="noopener">WhatsApp (01848441784)</a> |
+  <a href="tel:01337909883">Call (01337909883)</a> |
+  <a href="https://m.me/SwiftTicketBD" target="_blank" rel="noopener">Messenger</a>
+</div>

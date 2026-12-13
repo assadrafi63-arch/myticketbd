@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OTP Login &amp; Register - SwiftTicket BD</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="logo">Swift<span>Ticket</span> BD</a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="schedules.html">Schedules &amp; Seats</a>
+      <a href="my-tickets.html">My Tickets</a>
+      <span id="nav-auth-area"></span>
+    </div>
+  </nav>
+
+  <div class="container" style="max-width: 480px;">
+    <div class="card">
+      <h2 style="margin-bottom: 6px;">Mobile OTP Authentication</h2>
+      <p style="font-size: 14px; color: #64748b; margin-bottom: 18px;">Enter a valid 11-digit Bangladeshi mobile number to receive OTP.</p>
+
+      <div id="msgBox"></div>
+
+      <div id="step1">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="uName" placeholder="e.g. MD Assad Ar Rafi" required />
+        </div>
+        <div class="form-group">
+          <label>Bangladeshi Mobile Number</label>
+          <input type="text" id="uPhone" maxlength="11" placeholder="e.g. 01812345678" oninput="checkLiveOperator()" />
+          <small id="opStatus" style="display:block; margin-top:5px; font-weight:700;"></small>
+        </div>
+        <button class="btn" style="width:100%;" onclick="sendDemoOTP()">Send OTP Code</button>
+      </div>
+
+      <div id="step2" style="display:none;">
+        <div id="otpDisplay" class="otp-banner"></div>
+        <div class="form-group">
+          <label>Enter 6-Digit OTP</label>
+          <input type="text" id="otpInput" maxlength="6" placeholder="Enter 6-digit code" />
+        </div>
+        <button class="btn btn-success" style="width:100%;" onclick="verifyOTPAndLogin()">Verify OTP &amp; Continue</button>
+        <button class="btn" style="width:100%; margin-top:8px; background:#64748b;" onclick="resetAuth()">Change Number</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>&copy; 2026 SwiftTicket BD | Firebase &amp; OTP Auth</footer>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="app.js"></script>
+  <script>
+    let generatedOTP = "";
+
+    function showMsg(text, isError) {
+      if (isError === undefined) isError = true;
+      document.getElementById("msgBox").innerHTML =
+        '<div class="alert ' + (isError ? "alert-error" : "alert-success") + '">' + text + "</div>";
+    }
+
+    function checkLiveOperator() {
+      const phone = document.getElementById("uPhone").value.trim();
+      const opEl = document.getElementById("opStatus");
+      if (phone.length < 3) {
+        opEl.textContent = "";
+        return;
+      }
+      const res = validateBDPhone(phone);
+      if (res.valid) {
+        opEl.style.color = "#16a34a";
+        opEl.textContent = "Valid Number Detected: " + res.operator;
+      } else {
+        opEl.style.color = "#dc2626";
+        opEl.textContent = "Invalid BD Number (Must be 11 digits starting with 013-019)";
+      }
+    }
+
+    function sendDemoOTP() {
+      const name = document.getElementById("uName").value.trim();
+      const phone = document.getElementById("uPhone").value.trim();
+      const check = validateBDPhone(phone);
+
+      if (!name) return showMsg("Please enter your full name.");
+      if (!check.valid) return showMsg("Fake or invalid number! Enter a real 11-digit BD mobile number (013-019).");
+
+      generatedOTP = String(Math.floor(100000 + Math.random() * 900000));
+      document.getElementById("msgBox").innerHTML = "";
+      document.getElementById("step1").style.display = "none";
+      document.getElementById("step2").style.display = "block";
+      document.getElementById("otpDisplay").innerHTML =
+        "SMS Sent to <b>" + phone + "</b> (" + check.operator + ")<br>" +
+        '[Demo OTP Code: <span style="font-size:18px; color:#1d4ed8;">' + generatedOTP + "</span>]";
+    }
+
+    function verifyOTPAndLogin() {
+      const entered = document.getElementById("otpInput").value.trim();
+      if (!generatedOTP) {
+        return showMsg("Please click Send OTP Code first.");
+      }
+      if (entered !== generatedOTP) {
+        return showMsg("Incorrect OTP! Please check the 6-digit code and try again.");
+      }
+
+      const phone = document.getElementById("uPhone").value.trim();
+      const name = document.getElementById("uName").value.trim();
+      const check = validateBDPhone(phone);
+
+      const userObj = {
+        name: name,
+        phone: phone,
+        operator: check.operator,
+        verified: true,
+        lastLogin: new Date().toISOString()
+      };
+
+      localStorage.setItem("swift_user", JSON.stringify(userObj));
+      let users = JSON.parse(localStorage.getItem("swift_all_users") || "[]");
+      users = users.filter(function (u) { return u.phone !== userObj.phone; });
+      users.push(userObj);
+      localStorage.setItem("swift_all_users", JSON.stringify(users));
+
+      if (typeof db !== "undefined" && db) {
+        db.collection("users").doc(userObj.phone).set(userObj).catch(function (err) {
+          console.warn("Firestore user save:", err);
+        });
+      }
+
+      if (typeof updateNavbar === "function") {
+        updateNavbar();
+      }
+
+      showMsg("OTP Verified! Redirecting...", false);
+
+      const redirect = localStorage.getItem("redirect_after_login") || "schedules.html";
+      localStorage.removeItem("redirect_after_login");
+      setTimeout(function () {
+        window.location.href = redirect;
+      }, 600);
+    }
+
+    function resetAuth() {
+      document.getElementById("step1").style.display = "block";
+      document.getElementById("step2").style.display = "none";
+      document.getElementById("msgBox").innerHTML = "";
+    }
+  </script>
+</body>
+</html>

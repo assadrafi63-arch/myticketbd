@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Schedules &amp; Seat Selection - SwiftTicket BD</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .seat.booked {
+      background: #fee2e2;
+      color: #991b1b;
+      border-color: #fca5a5;
+      cursor: not-allowed;
+      text-decoration: line-through;
+    }
+    .seat-legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      margin-bottom: 12px;
+      color: #334155;
+    }
+    .seat-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .legend-box {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      display: inline-block;
+      border: 1px solid #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="logo">Swift<span>Ticket</span> BD</a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="schedules.html" class="active">Schedules &amp; Seats</a>
+      <a href="my-tickets.html">My Tickets</a>
+      <a href="admin.html">Admin</a>
+      <span id="nav-auth-area"></span>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="card">
+      <h2 style="margin-bottom: 14px;">Search &amp; Filter Trips</h2>
+      <div class="grid-3">
+        <div class="form-group">
+          <label>Transport Mode</label>
+          <select id="filterType" onchange="renderSchedules()">
+            <option value="All">All Modes (Bus, Train, Air)</option>
+            <option value="Bus">Bus</option>
+            <option value="Train">Train</option>
+            <option value="Air">Air</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>From City</label>
+          <select id="filterFrom" onchange="renderSchedules()">
+            <option value="All">Any Origin</option>
+            <option value="Dhaka">Dhaka</option>
+            <option value="Chattogram">Chattogram</option>
+            <option value="Cox's Bazar">Cox's Bazar</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>To City</label>
+          <select id="filterTo" onchange="renderSchedules()">
+            <option value="All">Any Destination</option>
+            <option value="Chattogram">Chattogram</option>
+            <option value="Dhaka">Dhaka</option>
+            <option value="Cox's Bazar">Cox's Bazar</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom: 14px;">Available Schedules</h2>
+      <div id="scheduleList"></div>
+    </div>
+
+    <div class="card" id="seatSection" style="display:none;">
+      <h2 id="selectedTripTitle" style="margin-bottom: 12px;">Select Your Seats</h2>
+
+      <div class="form-group" style="max-width: 260px;">
+        <label>Journey Date</label>
+        <input type="date" id="journeyDate" onchange="onDateOrScheduleChange()" />
+      </div>
+
+      <div class="seat-legend">
+        <span><i class="legend-box" style="background:#f1f5f9;"></i> Available</span>
+        <span><i class="legend-box" style="background:#2563eb;"></i> Selected</span>
+        <span><i class="legend-box" style="background:#fee2e2; border-color:#fca5a5;"></i> Already Booked (Conflict Locked)</span>
+      </div>
+
+      <div id="conflictNotice" style="margin-bottom:10px; font-size:13px; color:#b91c1c; font-weight:600;"></div>
+
+      <div class="seat-grid" id="seatGrid"></div>
+
+      <div style="margin-top: 18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div>
+          <strong>Selected Seats:</strong> <span id="selectedSeatsText">None</span><br>
+          <strong>Total Fare:</strong> <span id="totalFareText" class="price">0 BDT</span>
+        </div>
+        <button class="btn btn-success" onclick="proceedToPayment()">Proceed to Payment &rarr;</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>&copy; 2026 SwiftTicket BD | Live Seat Conflict Protection</footer>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="app.js"></script>
+  <script>
+    const ALL_SEATS = ["A1","A2","A3","A4","B1","B2","B3","B4","C1","C2","C3","C4","D1","D2","D3","D4"];
+    let activeSchedule = null;
+    let selectedSeats = [];
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    document.getElementById("journeyDate").value = todayStr;
+    document.getElementById("journeyDate").min = todayStr;
+
+    // Pre-fill search params from Home page if present
+    const savedSearch = JSON.parse(localStorage.getItem("swift_search") || "null");
+    if (savedSearch) {
+      if (savedSearch.type) document.getElementById("filterType").value = savedSearch.type;
+      if (savedSearch.from) document.getElementById("filterFrom").value = savedSearch.from;
+      if (savedSearch.to) document.getElementById("filterTo").value = savedSearch.to;
+      if (savedSearch.date) document.getElementById("journeyDate").value = savedSearch.date;
+    }
+
+    function renderSchedules() {
+      const type = document.getElementById("filterType").value;
+      const from = document.getElementById("filterFrom").value;
+      const to = document.getElementById("filterTo").value;
+      const dateVal = document.getElementById("journeyDate").value || todayStr;
+
+      const filtered = SCHEDULES.filter(function (s) {
+        return (type === "All" || s.type === type) &&
+               (from === "All" || s.from === from) &&
+               (to === "All" || s.to === to);
+      });
+
+      const listEl = document.getElementById("scheduleList");
+      if (filtered.length === 0) {
+        listEl.innerHTML = "<p>No schedules match your filter. Try changing route or transport type.</p>";
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(function (s) {
+        const bookedCount = getBookedSeatsForSchedule(s.id, dateVal).length;
+        const availableCount = ALL_SEATS.length - bookedCount;
+        return `
+          <div class="schedule-item">
+            <div>
+              <span class="badge">${s.type}</span>
+              <h3 style="margin-top:6px;">${s.name}</h3>
+              <p style="color:#475569; font-size:14px; margin-top:4px;">
+                <strong>${s.from}</strong> &rarr; <strong>${s.to}</strong> | Departure: <strong>${s.time}</strong>
+                | Available Seats (${dateVal}): <strong>${availableCount}/${ALL_SEATS.length}</strong>
+              </p>
+            </div>
+            <div style="text-align:right;">
+              <div class="price">${s.price} BDT</div>
+              <button class="btn" style="margin-top:8px;" onclick="selectSchedule('${s.id}')">Select Seats</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function selectSchedule(id) {
+      activeSchedule = SCHEDULES.find(function (s) { return s.id === id; });
+      selectedSeats = [];
+      document.getElementById("seatSection").style.display = "block";
+      document.getElementById("selectedTripTitle").textContent =
+        activeSchedule.name + " (" + activeSchedule.from + " -> " + activeSchedule.to + " • " + activeSchedule.time + ")";
+      renderSeats();
+      document.getElementById("seatSection").scrollIntoView({ behavior: "smooth" });
+    }
+
+    function onDateOrScheduleChange() {
+      selectedSeats = [];
+      renderSeats();
+      renderSchedules();
+    }
+
+    function renderSeats() {
+      if (!activeSchedule) return;
+      const dateVal = document.getElementById("journeyDate").value || todayStr;
+      const bookedSeats = getBookedSeatsForSchedule(activeSchedule.id, dateVal);
+      const grid = document.getElementById("seatGrid");
+      const notice = document.getElementById("conflictNotice");
+
+      if (bookedSeats.length > 0) {
+        notice.textContent = "Locked Seats on " + dateVal + ": " + bookedSeats.join(", ") + " (Already booked & confirmed)";
+      } else {
+        notice.textContent = "";
+      }
+
+      grid.innerHTML = "";
+      ALL_SEATS.forEach(function (seatCode) {
+        const btn = document.createElement("div");
+        btn.className = "seat";
+        btn.textContent = seatCode;
+
+        if (bookedSeats.includes(seatCode)) {
+          btn.classList.add("booked");
+          btn.title = "Already booked for " + dateVal;
+        } else {
+          if (selectedSeats.includes(seatCode)) {
+            btn.classList.add("selected");
+          }
+          btn.onclick = function () {
+            toggleSeat(seatCode);
+          };
+        }
+        grid.appendChild(btn);
+      });
+
+      updateSummary();
+    }
+
+    function toggleSeat(code) {
+      const dateVal = document.getElementById("journeyDate").value || todayStr;
+      const bookedSeats = getBookedSeatsForSchedule(activeSchedule.id, dateVal);
+      if (bookedSeats.includes(code)) {
+        alert("Seat " + code + " is already booked for " + dateVal + "!");
+        renderSeats();
+        return;
+      }
+
+      if (selectedSeats.includes(code)) {
+        selectedSeats = selectedSeats.filter(function (s) { return s !== code; });
+      } else {
+        selectedSeats.push(code);
+      }
+      renderSeats();
+    }
+
+    function updateSummary() {
+      document.getElementById("selectedSeatsText").textContent =
+        selectedSeats.length > 0 ? selectedSeats.join(", ") : "None";
+      const fare = activeSchedule ? selectedSeats.length * activeSchedule.price : 0;
+      document.getElementById("totalFareText").textContent = fare + " BDT";
+    }
+
+    function proceedToPayment() {
+      if (!activeSchedule) return alert("Please select a schedule first.");
+      if (selectedSeats.length === 0) return alert("Please select at least one available seat.");
+
+      const dateVal = document.getElementById("journeyDate").value || todayStr;
+      // Final double-check against seat conflict right before payment
+      const bookedSeats = getBookedSeatsForSchedule(activeSchedule.id, dateVal);
+      const conflictSeats = selectedSeats.filter(function (s) { return bookedSeats.includes(s); });
+      if (conflictSeats.length > 0) {
+        alert("Conflict detected! Seats " + conflictSeats.join(", ") + " were just booked. Please pick other seats.");
+        selectedSeats = [];
+        renderSeats();
+        return;
+      }
+
+      const bookingPayload = {
+        schedule: activeSchedule,
+        date: dateVal,
+        seats: selectedSeats,
+        totalAmount: selectedSeats.length * activeSchedule.price
+      };
+
+      localStorage.setItem("pending_booking", JSON.stringify(bookingPayload));
+
+      const user = getCurrentUser();
+      if (!user) {
+        localStorage.setItem("redirect_after_login", "payment.html");
+        window.location.href = "login.html";
+      } else {
+        window.location.href = "payment.html";
+      }
+    }
+
+    renderSchedules();
+  </script>
+</body>
+</html>

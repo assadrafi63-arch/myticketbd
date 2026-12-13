@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment Gateway - SwiftTicket BD</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .merchant-box {
+      background: #fdf2f8;
+      border: 1.5px dashed #e2136e;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 16px;
+      font-size: 14px;
+      color: #1e293b;
+    }
+    .merchant-box.nagad-box {
+      background: #fff7ed;
+      border-color: #f97316;
+    }
+    .trx-sample {
+      display: inline-block;
+      background: #e2e8f0;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-family: monospace;
+      font-weight: 700;
+      cursor: pointer;
+      color: #0f172a;
+    }
+    .gw-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      z-index: 9999;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .gw-modal {
+      background: #fff;
+      width: 100%;
+      max-width: 390px;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 20px 45px rgba(0,0,0,0.3);
+    }
+    .gw-header {
+      background: #e2136e;
+      color: #fff;
+      padding: 18px 20px;
+      text-align: center;
+    }
+    .gw-header.nagad { background: #ec1c24; }
+    .gw-merchant-bar {
+      background: #f8fafc;
+      padding: 12px 18px;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+    .gw-body {
+      padding: 22px 20px;
+      text-align: center;
+    }
+    .gw-body input {
+      width: 100%;
+      padding: 11px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      text-align: center;
+      font-size: 16px;
+      letter-spacing: 1px;
+      margin-top: 8px;
+    }
+    .gw-footer {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid #e2e8f0;
+    }
+    .gw-footer button {
+      padding: 14px;
+      border: none;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .gw-btn-cancel { background: #f1f5f9; color: #475569; }
+    .gw-btn-confirm { background: #e2136e; color: #fff; }
+    .gw-btn-confirm.nagad { background: #ec1c24; }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="logo">Swift<span>Ticket</span> BD</a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="schedules.html">Schedules &amp; Seats</a>
+      <a href="my-tickets.html">My Tickets</a>
+      <a href="admin.html">Admin</a>
+      <span id="nav-auth-area"></span>
+    </div>
+  </nav>
+
+  <div class="container" style="max-width: 780px;">
+    <div class="card">
+      <h2 style="margin-bottom: 14px;">Booking Summary &amp; Make Payment</h2>
+      <div id="bookingSummary" style="background:#f8fafc; padding:14px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:18px; font-size:15px;"></div>
+
+      <div id="payMsg"></div>
+
+      <h3 style="margin-bottom: 10px; font-size:16px;">Select Payment Method:</h3>
+      <div class="pay-methods">
+        <div class="pay-tab active" onclick="selectMethod('bKash', this)" style="color:#e2136e;">bKash</div>
+        <div class="pay-tab" onclick="selectMethod('Nagad', this)" style="color:#f97316;">Nagad</div>
+        <div class="pay-tab" onclick="selectMethod('Visa / Card', this)" style="color:#1d4ed8;">Visa / Card</div>
+        <div class="pay-tab" onclick="selectMethod('Bank Transfer', this)" style="color:#0f766e;">Bank Transfer</div>
+      </div>
+
+      <div id="dynamicFields"></div>
+
+      <button class="btn btn-success" style="width:100%; font-size:16px; padding:13px;" onclick="processPayment()">Verify Payment &amp; Confirm Ticket</button>
+    </div>
+  </div>
+
+  <div id="mfsGatewayModal" class="gw-overlay">
+    <div class="gw-modal">
+      <div id="gwHeader" class="gw-header">
+        <h3 id="gwTitle" style="margin:0; font-size:20px;">bKash Payment</h3>
+        <small style="opacity:0.9;">Secured Merchant Checkout</small>
+      </div>
+      <div class="gw-merchant-bar">
+        <div>
+          <strong>SwiftTicket BD</strong><br>
+          <span style="color:#64748b;" id="gwInvoice">Inv: INV-8821</span>
+        </div>
+        <div style="font-size:17px; font-weight:800; color:#0f172a;" id="gwAmount">৳ 0</div>
+      </div>
+      <div class="gw-body">
+        <div id="gwStepText" style="font-size:14px; color:#334155; font-weight:600;">Your bKash Account Number</div>
+        <input type="text" id="gwInput" placeholder="e.g. 01XXXXXXXXX" />
+        <small id="gwHint" style="display:block; margin-top:8px; color:#64748b;"></small>
+      </div>
+      <div class="gw-footer">
+        <button class="gw-btn-cancel" onclick="closeGatewayModal()">CLOSE</button>
+        <button id="gwConfirmBtn" class="gw-btn-confirm" onclick="nextGatewayStep()">PROCEED</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>&copy; 2026 SwiftTicket BD | Secure Multi-Gateway Checkout</footer>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="app.js"></script>
+  <script>
+    const user = getCurrentUser();
+    const pending = JSON.parse(localStorage.getItem("pending_booking") || "null");
+
+    if (!user) {
+      localStorage.setItem("redirect_after_login", "payment.html");
+      window.location.href = "login.html";
+    }
+    if (!pending) {
+      window.location.href = "schedules.html";
+    }
+
+    let selectedMethod = "bKash";
+    let gwStep = 1;
+    let gwPhone = "";
+    let gwOtp = "";
+
+    document.getElementById("bookingSummary").innerHTML = `
+      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+        <div>
+          <strong>Passenger:</strong> ${user.name} (${user.phone})<br>
+          <strong>Transport:</strong> ${pending.schedule.name} (${pending.schedule.type})<br>
+          <strong>Route &amp; Date:</strong> ${pending.schedule.from} &rarr; ${pending.schedule.to} on ${pending.date} (${pending.schedule.time})<br>
+          <strong>Selected Seats:</strong> <span class="badge">${pending.seats.join(", ")}</span>
+        </div>
+        <div style="text-align:right;">
+          <span style="font-size:13px; color:#64748b;">Total Payable</span>
+          <div class="price">${pending.totalAmount} BDT</div>
+        </div>
+      </div>
+    `;
+
+    function generateSampleTrx() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let res = "8N";
+      for (let i = 0; i < 8; i++) res += chars.charAt(Math.floor(Math.random() * chars.length));
+      return res;
+    }
+
+    function fillSampleTrx(code) {
+      const el = document.getElementById("mfsTrx");
+      if (el) el.value = code;
+    }
+
+    function selectMethod(method, el) {
+      selectedMethod = method;
+      document.querySelectorAll(".pay-tab").forEach(t => t.classList.remove("active"));
+      el.classList.add("active");
+      renderMethodFields();
+    }
+
+    function renderMethodFields() {
+      const box = document.getElementById("dynamicFields");
+      const sampleTrx = generateSampleTrx();
+
+      if (selectedMethod === "bKash" || selectedMethod === "Nagad") {
+        const isNagad = selectedMethod === "Nagad";
+        const merchantNo = isNagad ? "01800-112233" : "01700-112233";
+        const ussd = isNagad ? "*167#" : "*247#";
+        const accent = isNagad ? "#f97316" : "#e2136e";
+
+        box.innerHTML = `
+          <div class="merchant-box ${isNagad ? 'nagad-box' : ''}">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+              <strong>Option A: Direct ${selectedMethod} Checkout</strong>
+              <button type="button" class="btn" style="background:${accent}; padding:7px 14px; font-size:13px;" onclick="openGatewayModal()">
+                Pay via ${selectedMethod} Gateway &rarr;
+              </button>
+            </div>
+            <hr style="border:none; border-top:1px solid #cbd5e1; margin:10px 0;">
+            <strong>Option B: Manual Make Payment (App / ${ussd})</strong>
+            <ol style="margin:6px 0 0 18px; line-height:1.6;">
+              <li>Go to your <b>${selectedMethod}</b> App or dial <b>${ussd}</b> and choose <b>"Make Payment"</b>.</li>
+              <li>Enter Merchant Number: <b>${merchantNo}</b> (SwiftTicket BD).</li>
+              <li>Enter Amount: <b>${pending.totalAmount} BDT</b> &amp; Reference: <b>TICKET</b>.</li>
+              <li>Enter the 10-digit <b>Transaction ID (TrxID)</b> below (Demo TrxID: <span class="trx-sample" onclick="fillSampleTrx('${sampleTrx}')" title="Click to auto-fill">${sampleTrx}</span>).</li>
+            </ol>
+          </div>
+          <div class="form-group">
+            <label>Your ${selectedMethod} Sender Number (11 Digits)</label>
+            <input type="text" id="mfsPhone" maxlength="11" value="${user.phone}" placeholder="e.g. 017XXXXXXXX" />
+          </div>
+          <div class="form-group">
+            <label>${selectedMethod} Transaction ID (TrxID)</label>
+            <input type="text" id="mfsTrx" maxlength="12" placeholder="e.g. ${sampleTrx}" style="text-transform:uppercase; font-family:monospace; font-weight:700;" />
+          </div>
+        `;
+      } else if (selectedMethod === "Visa / Card") {
+        box.innerHTML = `
+          <div class="form-group">
+            <label>Cardholder Name</label>
+            <input type="text" id="cardName" value="${user.name}" />
+          </div>
+          <div class="form-group">
+            <label>16-Digit Card Number</label>
+            <input type="text" id="cardNum" maxlength="16" placeholder="4532XXXXXXXXXXXX" />
+          </div>
+          <div class="grid-2">
+            <div class="form-group"><label>Expiry (MM/YY)</label><input type="text" id="cardExp" placeholder="09/28" /></div>
+            <div class="form-group"><label>CVV / CVC</label><input type="password" id="cardCvv" maxlength="4" placeholder="123" /></div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="form-group">
+            <label>Select Bank</label>
+            <select id="bankName">
+              <option>Islami Bank Bangladesh PLC</option>
+              <option>Dutch-Bangla Bank (DBBL)</option>
+              <option>BRAC Bank PLC</option>
+              <option>City Bank PLC</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Account Number / Transaction Reference</label>
+            <input type="text" id="bankRef" placeholder="Enter Bank A/C or Trx Reference ID" />
+          </div>
+        `;
+      }
+    }
+
+    function openGatewayModal() {
+      gwStep = 1;
+      const isNagad = selectedMethod === "Nagad";
+      document.getElementById("gwHeader").className = isNagad ? "gw-header nagad" : "gw-header";
+      document.getElementById("gwConfirmBtn").className = isNagad ? "gw-btn-confirm nagad" : "gw-btn-confirm";
+      document.getElementById("gwTitle").textContent = selectedMethod + " Merchant Payment";
+      document.getElementById("gwInvoice").textContent = "Inv: INV-" + Math.floor(1000 + Math.random() * 9000);
+      document.getElementById("gwAmount").textContent = "৳ " + pending.totalAmount;
+      document.getElementById("gwStepText").textContent = "Your " + selectedMethod + " Account Number";
+      const inp = document.getElementById("gwInput");
+      inp.type = "text";
+      inp.maxLength = 11;
+      inp.value = document.getElementById("mfsPhone")?.value || user.phone;
+      document.getElementById("gwHint").textContent = "By clicking Proceed, you agree to Merchant Payment terms.";
+      document.getElementById("gwConfirmBtn").textContent = "PROCEED";
+      document.getElementById("mfsGatewayModal").style.display = "flex";
+    }
+
+    function closeGatewayModal() {
+      document.getElementById("mfsGatewayModal").style.display = "none";
+    }
+
+    function nextGatewayStep() {
+      const inp = document.getElementById("gwInput");
+      const val = inp.value.trim();
+
+      if (gwStep === 1) {
+        if (!validateBDPhone(val).valid) {
+          alert("Please enter a valid 11-digit Bangladeshi mobile number.");
+          return;
+        }
+        gwPhone = val;
+        gwOtp = String(Math.floor(100000 + Math.random() * 900000));
+        gwStep = 2;
+        document.getElementById("gwStepText").textContent = "Enter Verification Code sent to " + gwPhone;
+        inp.type = "text";
+        inp.maxLength = 6;
+        inp.value = "";
+        inp.placeholder = "6-Digit Code";
+        document.getElementById("gwHint").innerHTML = "Demo SMS Verification Code: <b>" + gwOtp + "</b>";
+      } else if (gwStep === 2) {
+        if (val !== gwOtp) {
+          alert("Invalid verification code! Enter " + gwOtp);
+          return;
+        }
+        gwStep = 3;
+        document.getElementById("gwStepText").textContent = "Enter " + selectedMethod + " PIN to Confirm Payment";
+        inp.type = "password";
+        inp.maxLength = 5;
+        inp.value = "";
+        inp.placeholder = "Enter PIN";
+        document.getElementById("gwHint").textContent = "Demo Mode: Enter any 4 or 5 digit PIN inside gateway";
+        document.getElementById("gwConfirmBtn").textContent = "CONFIRM";
+      } else if (gwStep === 3) {
+        if (val.length < 4) {
+          alert("Enter a valid 4 or 5 digit PIN.");
+          return;
+        }
+        const autoTrx = generateSampleTrx();
+        document.getElementById("mfsPhone").value = gwPhone;
+        document.getElementById("mfsTrx").value = autoTrx;
+        closeGatewayModal();
+        processPayment();
+      }
+    }
+
+    function showPayMsg(text, isErr) {
+      document.getElementById("payMsg").innerHTML =
+        '<div class="alert ' + (isErr ? "alert-error" : "alert-success") + '">' + text + "</div>";
+    }
+
+    function processPayment() {
+      let trxId = "TXN" + Math.floor(10000000 + Math.random() * 90000000);
+
+      if (selectedMethod === "bKash" || selectedMethod === "Nagad") {
+        const wallet = document.getElementById("mfsPhone").value.trim();
+        const enteredTrx = document.getElementById("mfsTrx").value.trim().toUpperCase();
+        if (!validateBDPhone(wallet).valid) {
+          return showPayMsg("Enter a valid 11-digit " + selectedMethod + " sender number.", true);
+        }
+        if (enteredTrx.length < 6) {
+          return showPayMsg("Please enter a valid Transaction ID (TrxID) from your Make Payment SMS, or click the demo TrxID badge above.", true);
+        }
+        trxId = enteredTrx;
+      } else if (selectedMethod === "Visa / Card") {
+        const cNum = document.getElementById("cardNum").value.trim();
+        const cCvv = document.getElementById("cardCvv").value.trim();
+        if (cNum.length < 16 || isNaN(cNum)) return showPayMsg("Enter a valid 16-digit card number.", true);
+        if (cCvv.length < 3) return showPayMsg("Enter valid CVV.", true);
+      } else {
+        const bRef = document.getElementById("bankRef").value.trim();
+        if (!bRef) return showPayMsg("Enter your bank account or transaction reference.", true);
+        trxId = bRef.toUpperCase();
+      }
+
+      const confirmedTicket = {
+        ticketId: "TKT-" + Math.floor(100000 + Math.random() * 900000),
+        scheduleId: pending.schedule.id,
+        passenger: user.name,
+        phone: user.phone,
+        transportType: pending.schedule.type,
+        transportName: pending.schedule.name,
+        from: pending.schedule.from,
+        to: pending.schedule.to,
+        date: pending.date,
+        time: pending.schedule.time,
+        seats: pending.seats,
+        amount: pending.totalAmount,
+        paymentMethod: selectedMethod,
+        transactionId: trxId,
+        status: "CONFIRMED",
+        bookedAt: new Date().toLocaleString()
+      };
+
+      let tickets = JSON.parse(localStorage.getItem("swift_tickets") || "[]");
+      tickets.unshift(confirmedTicket);
+      localStorage.setItem("swift_tickets", JSON.stringify(tickets));
+
+      if (typeof db !== "undefined" && db) {
+        db.collection("bookings").doc(confirmedTicket.ticketId).set(confirmedTicket).catch(function (err) {
+          console.warn("Firestore ticket sync:", err);
+        });
+      }
+
+      localStorage.removeItem("pending_booking");
+      showPayMsg("Payment Verified (TrxID: " + trxId + ")! Generating your E-Ticket...", false);
+
+      setTimeout(function () {
+        window.location.href = "my-tickets.html";
+      }, 900);
+    }
+
+    renderMethodFields();
+  </script>
+</body>
+</html>

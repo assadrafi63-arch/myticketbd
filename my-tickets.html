@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Tickets - SwiftTicket BD</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .ticket-card-box {
+      border-left: 5px solid #16a34a;
+    }
+    .ticket-card-box.cancelled-box {
+      border-left: 5px solid #dc2626;
+      opacity: 0.78;
+      background: #fef2f2;
+    }
+    .qr-wrap {
+      text-align: center;
+      background: #fff;
+      padding: 8px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      display: inline-block;
+    }
+    .qr-wrap img {
+      width: 92px;
+      height: 92px;
+      display: block;
+      margin: 0 auto;
+    }
+    .ticket-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    @media print {
+      .navbar, footer, .ticket-actions { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="logo">Swift<span>Ticket</span> BD</a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="schedules.html">Schedules &amp; Seats</a>
+      <a href="my-tickets.html" class="active">My Tickets</a>
+      <a href="admin.html">Admin</a>
+      <span id="nav-auth-area"></span>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="card">
+      <h2 style="margin-bottom: 14px;">My Confirmed E-Tickets</h2>
+      <div id="ticketsContainer">Loading your tickets...</div>
+    </div>
+  </div>
+
+  <footer>&copy; 2026 SwiftTicket BD | QR Code Digital E-Ticket Portal</footer>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="app.js"></script>
+  <script>
+    function buildQrUrl(ticket) {
+      const payload = [
+        "Ticket: " + (ticket.ticketId || ""),
+        "Passenger: " + (ticket.passenger || ""),
+        "Phone: " + (ticket.phone || ""),
+        "Route: " + (ticket.from || "") + " -> " + (ticket.to || ""),
+        "Date: " + (ticket.date || "") + " (" + (ticket.time || "") + ")",
+        "Seats: " + (Array.isArray(ticket.seats) ? ticket.seats.join(",") : ticket.seats),
+        "TrxID: " + (ticket.transactionId || ""),
+        "Status: " + (ticket.status || "CONFIRMED")
+      ].join(" | ");
+      return "https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=" + encodeURIComponent(payload);
+    }
+
+    async function handleCancelTicket(ticketId) {
+      const ok = confirm("Are you sure you want to cancel ticket " + ticketId + "? Selected seats will be released.");
+      if (!ok) return;
+      await updateTicketStatusEverywhere(ticketId, "CANCELLED");
+      loadTickets();
+    }
+
+    function renderTicketCards(box, tickets) {
+      if (!tickets || tickets.length === 0) {
+        box.innerHTML = '<p>No tickets booked yet. <a href="schedules.html">Book your first trip</a>.</p>';
+        return;
+      }
+
+      box.innerHTML = tickets.map(function (t) {
+        const seatsText = Array.isArray(t.seats) ? t.seats.join(", ") : (t.seats || "");
+        const isCancelled = t.status === "CANCELLED";
+        const badgeStyle = isCancelled
+          ? "background:#fee2e2; color:#991b1b;"
+          : "background:#dcfce7; color:#166534;";
+
+        return `
+          <div class="schedule-item ticket-card-box ${isCancelled ? 'cancelled-box' : ''}">
+            <div>
+              <span class="badge" style="${badgeStyle}">${t.status || "CONFIRMED"} &bull; ${t.ticketId || ""}</span>
+              <h3 style="margin-top:6px;">${t.transportName || ""} (${t.transportType || ""})</h3>
+              <p style="font-size:14px; color:#334155; margin-top:4px; line-height:1.55;">
+                <b>Passenger:</b> ${t.passenger || ""} (${t.phone || ""})<br>
+                <b>Route:</b> ${t.from || ""} &rarr; ${t.to || ""} | <b>Date:</b> ${t.date || ""} at ${t.time || ""}<br>
+                <b>Seats:</b> ${seatsText} | <b>Paid via:</b> ${t.paymentMethod || ""} (TrxID: <b>${t.transactionId || ""}</b>)
+              </p>
+            </div>
+            <div style="text-align:right;">
+              <div class="qr-wrap">
+                <img src="${buildQrUrl(t)}" alt="QR Code ${t.ticketId}" />
+                <div style="font-size:10px; color:#64748b; margin-top:4px; font-weight:700;">SCAN E-TICKET</div>
+              </div>
+              <div class="price" style="margin-top:6px;">${t.amount || 0} BDT</div>
+              <div class="ticket-actions">
+                <button class="btn" onclick="window.print()">Print E-Ticket</button>
+                ${!isCancelled ? `<button class="btn btn-danger" onclick="handleCancelTicket('${t.ticketId}')">Cancel Ticket</button>` : ""}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadTickets() {
+      const user = typeof getCurrentUser === "function"
+        ? getCurrentUser()
+        : JSON.parse(localStorage.getItem("swift_user") || "null");
+      const box = document.getElementById("ticketsContainer");
+
+      if (!user) {
+        box.innerHTML = '<p>Please <a href="login.html">verify your mobile number via OTP</a> to view your tickets.</p>';
+        return;
+      }
+
+      const allLocal = getAllTicketsLocal();
+      let myTickets = allLocal.filter(function (t) { return t.phone === user.phone; });
+      if (myTickets.length === 0 && allLocal.length > 0) {
+        myTickets = allLocal;
+      }
+      renderTicketCards(box, myTickets);
+
+      if (typeof db !== "undefined" && db) {
+        try {
+          const snap = await Promise.race([
+            db.collection("bookings").where("phone", "==", user.phone).get(),
+            new Promise(function (_, reject) {
+              setTimeout(function () { reject(new Error("Firestore timeout")); }, 3000);
+            })
+          ]);
+          if (snap && !snap.empty) {
+            const cloudTickets = snap.docs.map(function (doc) { return doc.data(); });
+            const merged = new Map();
+            myTickets.forEach(function (item) { merged.set(item.ticketId, item); });
+            cloudTickets.forEach(function (item) { merged.set(item.ticketId, item); });
+            renderTicketCards(box, Array.from(merged.values()));
+          }
+        } catch (err) {
+          console.warn("Using local tickets fallback:", err);
+        }
+      }
+    }
+
+    loadTickets();
+  </script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Restricted Portal - SwiftTicket BD</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .stat-num {
+      font-size: 24px;
+      font-weight: 800;
+      color: #1d4ed8;
+      margin-top: 6px;
+    }
+    .admin-table-wrap {
+      overflow-x: auto;
+    }
+    table.admin-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    table.admin-table th,
+    table.admin-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+    }
+    table.admin-table th {
+      background: #f1f5f9;
+      font-weight: 700;
+      color: #1e293b;
+    }
+    .stealth-box {
+      max-width: 420px;
+      margin: 40px auto;
+      text-align: center;
+      color: #64748b;
+      font-size: 14px;
+    }
+    .stealth-trigger {
+      display: inline-block;
+      margin-top: 12px;
+      font-size: 12px;
+      color: #94a3b8;
+      cursor: pointer;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="logo">Swift<span>Ticket</span> BD</a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="schedules.html">Schedules &amp; Seats</a>
+      <a href="my-tickets.html">My Tickets</a>
+      <span id="nav-auth-area"></span>
+    </div>
+  </nav>
+
+  <div class="container">
+    <!-- Hidden state by default until operator reveals PIN prompt -->
+    <div id="stealthCover" class="card stealth-box">
+      <p>Operator restricted route.</p>
+      <span id="revealPinBtn" class="stealth-trigger" title="Shortcut: Ctrl + Shift + A">Operator Auth</span>
+    </div>
+
+    <!-- PIN Box (hidden until revealed) -->
+    <div id="adminLockBox" class="card" style="display:none; max-width: 420px; margin: 28px auto;">
+      <h2 style="margin-bottom: 8px;">Operator Verification</h2>
+      <p style="font-size:13.5px; color:#64748b; margin-bottom:14px;">Enter authorized security PIN to access controls.</p>
+      <div class="form-group">
+        <label>Security PIN</label>
+        <input type="password" id="adminPinInput" placeholder="Enter PIN" onkeydown="if(event.key==='Enter') unlockAdmin()" />
+      </div>
+      <button class="btn" style="width:100%;" onclick="unlockAdmin()">Verify &amp; Open</button>
+      <p id="adminErr" style="color:#dc2626; font-size:13px; margin-top:8px;"></p>
+    </div>
+
+    <!-- Full Admin Dashboard (only shown after PIN verification) -->
+    <div id="adminDashboard" style="display:none;">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <h2>Booking &amp; Revenue Overview</h2>
+          <div style="display:flex; gap:8px;">
+            <button class="btn" onclick="syncAndRenderAdmin()">Refresh Data</button>
+            <button class="btn btn-danger" onclick="lockAdmin()">Lock &amp; Hide</button>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div style="font-size:13px; color:#64748b;">Total Bookings</div>
+            <div class="stat-num" id="statTotal">0</div>
+          </div>
+          <div class="stat-card">
+            <div style="font-size:13px; color:#64748b;">Confirmed Tickets</div>
+            <div class="stat-num" style="color:#16a34a;" id="statConfirmed">0</div>
+          </div>
+          <div class="stat-card">
+            <div style="font-size:13px; color:#64748b;">Cancelled Tickets</div>
+            <div class="stat-num" style="color:#dc2626;" id="statCancelled">0</div>
+          </div>
+          <div class="stat-card">
+            <div style="font-size:13px; color:#64748b;">Confirmed Revenue</div>
+            <div class="stat-num" style="color:#0f766e;" id="statRevenue">0 BDT</div>
+          </div>
+        </div>
+
+        <div class="form-group" style="max-width: 340px;">
+          <label>Search by Ticket ID, Passenger, Phone or TrxID</label>
+          <input type="text" id="adminSearch" oninput="renderAdminTable()" placeholder="Type to filter..." />
+        </div>
+
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Passenger</th>
+                <th>Trip &amp; Date</th>
+                <th>Seats</th>
+                <th>Amount</th>
+                <th>Method / TrxID</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="adminTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>&copy; 2026 SwiftTicket BD | Digital Ticketing System</footer>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="app.js"></script>
+  <script>
+    const ADMIN_PIN = "1234";
+    let adminTickets = [];
+
+    function revealPinPrompt() {
+      if (sessionStorage.getItem("swift_admin_auth") === "1") {
+        showDashboard();
+        return;
+      }
+      document.getElementById("stealthCover").style.display = "none";
+      document.getElementById("adminLockBox").style.display = "block";
+      document.getElementById("adminPinInput").focus();
+    }
+
+    document.getElementById("revealPinBtn").addEventListener("click", revealPinPrompt);
+
+    document.addEventListener("keydown", function (e) {
+      if (e.ctrlKey && e.shiftKey && (e.key === "A" || e.key === "a")) {
+        e.preventDefault();
+        revealPinPrompt();
+      }
+    });
+
+    function unlockAdmin() {
+      const pin = document.getElementById("adminPinInput").value.trim();
+      if (pin === ADMIN_PIN) {
+        sessionStorage.setItem("swift_admin_auth", "1");
+        document.getElementById("adminErr").textContent = "";
+        showDashboard();
+      } else {
+        document.getElementById("adminErr").textContent = "Invalid PIN.";
+      }
+    }
+
+    function lockAdmin() {
+      sessionStorage.removeItem("swift_admin_auth");
+      document.getElementById("adminPinInput").value = "";
+      document.getElementById("adminDashboard").style.display = "none";
+      document.getElementById("adminLockBox").style.display = "none";
+      document.getElementById("stealthCover").style.display = "block";
+    }
+
+    async function showDashboard() {
+      document.getElementById("stealthCover").style.display = "none";
+      document.getElementById("adminLockBox").style.display = "none";
+      document.getElementById("adminDashboard").style.display = "block";
+      await syncAndRenderAdmin();
+    }
+
+    async function syncAndRenderAdmin() {
+      adminTickets = getAllTicketsLocal();
+      if (typeof db !== "undefined" && db) {
+        try {
+          const snap = await Promise.race([
+            db.collection("bookings").get(),
+            new Promise(function (_, reject) {
+              setTimeout(function () { reject(new Error("Firestore timeout")); }, 3000);
+            })
+          ]);
+          if (snap && !snap.empty) {
+            const map = new Map();
+            adminTickets.forEach(function (t) { map.set(t.ticketId, t); });
+            snap.docs.forEach(function (doc) { map.set(doc.id, doc.data()); });
+            adminTickets = Array.from(map.values());
+            saveAllTicketsLocal(adminTickets);
+          }
+        } catch (err) {
+          console.warn("Admin local fallback:", err);
+        }
+      }
+      renderAdminTable();
+    }
+
+    async function adminChangeStatus(ticketId, status) {
+      await updateTicketStatusEverywhere(ticketId, status);
+      await syncAndRenderAdmin();
+    }
+
+    function renderAdminTable() {
+      const q = (document.getElementById("adminSearch").value || "").trim().toLowerCase();
+      const filtered = adminTickets.filter(function (t) {
+        if (!q) return true;
+        const blob = [
+          t.ticketId, t.passenger, t.phone, t.transactionId, t.from, t.to, t.transportName
+        ].join(" ").toLowerCase();
+        return blob.includes(q);
+      });
+
+      const confirmedList = adminTickets.filter(function (t) { return t.status === "CONFIRMED"; });
+      const cancelledList = adminTickets.filter(function (t) { return t.status === "CANCELLED"; });
+      const revenue = confirmedList.reduce(function (sum, t) { return sum + (Number(t.amount) || 0); }, 0);
+
+      document.getElementById("statTotal").textContent = adminTickets.length;
+      document.getElementById("statConfirmed").textContent = confirmedList.length;
+      document.getElementById("statCancelled").textContent = cancelledList.length;
+      document.getElementById("statRevenue").textContent = revenue + " BDT";
+
+      const tbody = document.getElementById("adminTableBody");
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:18px;">No booking records found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(function (t) {
+        const seats = Array.isArray(t.seats) ? t.seats.join(", ") : (t.seats || "");
+        const isCancelled = t.status === "CANCELLED";
+        const badgeColor = isCancelled ? "background:#fee2e2; color:#991b1b;" : "background:#dcfce7; color:#166534;";
+
+        return `
+          <tr>
+            <td><b>${t.ticketId || ""}</b></td>
+            <td>${t.passenger || ""}<br><small style="color:#64748b;">${t.phone || ""}</small></td>
+            <td>${t.from || ""} &rarr; ${t.to || ""}<br><small style="color:#64748b;">${t.date || ""} (${t.time || ""})</small></td>
+            <td>${seats}</td>
+            <td><b>${t.amount || 0} BDT</b></td>
+            <td>${t.paymentMethod || ""}<br><small style="font-family:monospace;">${t.transactionId || ""}</small></td>
+            <td><span class="badge" style="${badgeColor}">${t.status || "CONFIRMED"}</span></td>
+            <td>
+              ${!isCancelled
+                ? `<button class="btn btn-danger" style="padding:5px 10px; font-size:12px;" onclick="adminChangeStatus('${t.ticketId}', 'CANCELLED')">Cancel</button>`
+                : `<button class="btn btn-success" style="padding:5px 10px; font-size:12px;" onclick="adminChangeStatus('${t.ticketId}', 'CONFIRMED')">Restore</button>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    if (sessionStorage.getItem("swift_admin_auth") === "1") {
+      showDashboard();
+    }
+  </script>
+</body>
+</html>
